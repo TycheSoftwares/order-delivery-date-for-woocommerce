@@ -95,7 +95,7 @@ const EditRow = ( { data, onChange, onSave, onCancel, isSaving } ) => (
 const ScheduleCard = ( { schedule } ) => {
 	const isGlobal    = String( schedule.delivery_schedule_id ) === '0';
 	const scheduleId  = schedule.delivery_schedule_id;
-	const apiBase     = isGlobal ? '/orddd/v1/holidays' : `/orddd/v1/holidays/${ scheduleId }`;
+	const apiBase     = isGlobal ? '/orddd/v1/holidays' : `/orddd/v1/holidays/${ encodeURIComponent( scheduleId ) }`;
 	const type       = schedule.schedule_type ?? 'delivery'; // 'delivery' | 'pickup'
 
 	const [ isOpen,       setIsOpen       ] = useState( true );
@@ -124,7 +124,7 @@ const ScheduleCard = ( { schedule } ) => {
 		setGlobalSaving( true );
 		try {
 			await apiFetch( {
-				path:   `/orddd/v1/holidays/${ scheduleId }/global`,
+				path:   `/orddd/v1/holidays/${ encodeURIComponent( scheduleId ) }/global`,
 				method: 'POST',
 				data:   { enable_global_holidays: val },
 			} );
