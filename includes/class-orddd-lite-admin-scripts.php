@@ -151,7 +151,8 @@ class ORDDD_Lite_Admin_Scripts {
 			array(
 				'pluginurl'          => add_query_arg(
 					array(
-						'action' => 'orddd-delivery-calendar-event-json',
+						'action'   => 'orddd-delivery-calendar-event-json',
+						'security' => $calendar_nonce,
 					),
 					admin_url( 'admin.php' )
 				),

@@ -27,7 +27,6 @@ class Delivery_Calendar_lite_Event_JSON {
 	 * @since 8.1
 	 */
 	public function __construct() {
-		add_action( 'init', array( &$this, 'handle_event_json' ) );
 		add_action( 'admin_init', array( &$this, 'handle_event_json' ) );
 	}
 
@@ -42,9 +41,22 @@ class Delivery_Calendar_lite_Event_JSON {
 
 		if ( 'orddd-delivery-calendar-event-json' === $action ) {
 			global $wpdb;
+
+			// Only privileged users may read delivery/order data.
+			if ( ! is_admin() || ! ( current_user_can( 'manage_woocommerce' ) || current_user_can( 'manage_options' ) ) ) {
+				wp_send_json( array( 'error' => 'Authentication has failed.' ), 403 );
+			}
+
+			$nonce = isset( $_GET['security'] ) ? sanitize_text_field( wp_unslash( $_GET['security'] ) ) : '';
+			if ( ! wp_verify_nonce( $nonce, 'orddd-delivery-calendar-event-json' ) ) {
+				wp_send_json( array( 'error' => 'Authentication has failed.' ), 403 );
+			}
 			if ( isset( $_GET['orderStatus'] ) && ( $_GET['orderStatus'] != '' ) ) { // phpcs:ignore
-				$order_status1 = $_GET['orderStatus']; // phpcs:ignore
-				$order_status  = explode( ',', $order_status1 );
+				$order_status1 = sanitize_text_field( wp_unslash( $_GET['orderStatus'] ) );
+				$order_status  = array_values( array_intersect( array_map( 'trim', explode( ',', $order_status1 ) ), array_keys( wc_get_order_statuses() ) ) );
+				if ( empty( $order_status ) ) {
+					wp_send_json( array() );
+				}
 			} else {
 				$all_order_status = wc_get_order_statuses();
 				$order_status     = array();
@@ -59,8 +71,8 @@ class Delivery_Calendar_lite_Event_JSON {
 
 			$order_shipping = array();
 			if ( isset( $_GET['orderShipping'] ) && ( $_GET['orderShipping'] != '' ) ) { // phpcs:ignore
-				$order_shipping1 = $_GET['orderShipping']; // phpcs:ignore
-				$order_shipping  = explode( ',', $order_shipping1 );
+				$order_shipping1 = sanitize_text_field( wp_unslash( $_GET['orderShipping'] ) );
+				$order_shipping  = array_map( 'sanitize_text_field', explode( ',', $order_shipping1 ) );
 			}
 
 			$event_start           = '';
@@ -69,13 +81,15 @@ class Delivery_Calendar_lite_Event_JSON {
 			$event_end_timestamp   = '';
 
 			if ( isset( $_GET['start'] ) ) { // phpcs:ignore
-				$event_start           = $_GET['start']; // phpcs:ignore
-				$event_start_timestamp = strtotime( $_GET['start'] ); // phpcs:ignore
+				$raw_start             = sanitize_text_field( wp_unslash( $_GET['start'] ) );
+				$event_start_timestamp = (int) strtotime( $raw_start );
+				$event_start           = $event_start_timestamp ? gmdate( 'Y-m-d', $event_start_timestamp ) : '';
 			}
 
 			if ( isset( $_GET['end'] ) ) { // phpcs:ignore
-				$event_end           = $_GET['end']; // phpcs:ignore
-				$event_end_timestamp = strtotime( $_GET['end'] ); // phpcs:ignore
+				$raw_end             = sanitize_text_field( wp_unslash( $_GET['end'] ) );
+				$event_end_timestamp = (int) strtotime( $raw_end );
+				$event_end           = $event_end_timestamp ? gmdate( 'Y-m-d', $event_end_timestamp ) : '';
 			}
 
 			$date_str            = Orddd_Lite_Common::str_to_date_format();
