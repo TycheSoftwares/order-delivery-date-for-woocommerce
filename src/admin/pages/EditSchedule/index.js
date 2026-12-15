@@ -10,6 +10,7 @@ import { useState, useEffect } from '@wordpress/element';
 import { Spinner, Notice, Button } from '@wordpress/components';
 import apiFetch    from '@wordpress/api-fetch';
 import { useNavigate, useParams } from 'react-router-dom';
+import { isValidScheduleId } from '../../utils/rest-path';
 import { useForm, useWatch } from 'react-hook-form';
 import { __ } from '@wordpress/i18n';
 
@@ -30,6 +31,8 @@ import PanelTimeSlotCutoffs   from './sections/TimeSlotCutoffs';
 const EditSchedule = () => {
 	const { id }    = useParams();
 	const navigate  = useNavigate();
+	// `id` comes from the URL hash and is attacker-controllable: never use it in a REST path unless it is valid.
+	const validId   = isValidScheduleId( id );
 	const isNew     = id === 'new';
 	const isDefault = id === '0';
 
@@ -54,10 +57,14 @@ const EditSchedule = () => {
 	// ── Load ──────────────────────────────────────────────────────────────────
 
 	useEffect( () => {
+		if ( ! validId ) {
+			navigate( '/delivery-schedule', { replace: true } );
+			return;
+		}
 		if ( isNew ) return;
 
 		setLoading( true );
-		apiFetch( { path: `/orddd/v1/delivery_schedule/${ id }` } )
+		apiFetch( { path: `/orddd/v1/delivery_schedule/${ encodeURIComponent( id ) }` } )
 			.then( ( data ) => {
 				if ( id === '0' ) {
 					setScheduleTitle( __( 'Edit Default Schedule', 'order-delivery-date' ) );
@@ -245,13 +252,18 @@ const EditSchedule = () => {
 			},
 		};
 
+		if ( ! validId ) {
+			setSaving( false );
+			return;
+		}
+
 		try {
 			if ( isNew ) {
 				await apiFetch( { path: '/orddd/v1/delivery_schedule', method: 'POST', data: payload } );
 				setNotice( { type: 'success', message: __( 'Schedule created successfully.', 'order-delivery-date' ) } );
 				setTimeout( () => navigate( '/delivery-schedule' ), 1200 );
 			} else {
-				await apiFetch( { path: `/orddd/v1/delivery_schedule/${ id }`, method: 'PUT', data: payload } );
+				await apiFetch( { path: `/orddd/v1/delivery_schedule/${ encodeURIComponent( id ) }`, method: 'PUT', data: payload } );
 				setNotice( { type: 'success', message: __( 'Schedule saved successfully.', 'order-delivery-date' ) } );
 			}
 		} catch ( e ) {
