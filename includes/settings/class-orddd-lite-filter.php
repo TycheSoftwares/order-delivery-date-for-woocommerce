@@ -39,6 +39,7 @@ class Orddd_Lite_Filter {
 			add_action( 'restrict_manage_posts',                array( &$this, 'orddd_lite_restrict_orders' ), 15 );
 		    add_filter( 'request',                              array( &$this, 'orddd_lite_add_filterable_field' ) );
 		    add_filter( 'woocommerce_shop_order_search_fields', array( &$this, 'orddd_lite_add_search_fields' ) );
+			add_filter( 'woocommerce_shop_order_search_results', array( &$this, 'orddd_lite_add_date_search_results' ), 10, 3 );
 			add_action( 'woocommerce_order_list_table_restrict_manage_orders', array( &$this, 'orddd_lite_restrict_orders' ), 15 );
 			add_filter( 'woocommerce_order_list_table_prepare_items_query_args', array( &$this, 'orddd_lite_add_filterable_field' ) );
 			add_filter( 'woocommerce_order_table_search_query_meta_keys', array( &$this, 'orddd_lite_add_search_fields' ) );
@@ -333,6 +334,20 @@ class Orddd_Lite_Filter {
 
 		$meta_queries = array( 'relation' => 'AND' );
 
+		// HPOS: when the search term is a date, search by the delivery timestamp instead of the (translatable) field label.
+		if ( Orddd_Lite_Common::is_hpos_enabled() && ! empty( $vars['s'] ) && is_string( $vars['s'] ) ) {
+			$search_range = self::orddd_lite_get_search_date_range( $vars['s'] );
+			if ( $search_range ) {
+				unset( $vars['s'] );
+				$meta_queries[] = array(
+					'key'     => '_orddd_lite_timestamp',
+					'value'   => $search_range,
+					'type'    => 'NUMERIC',
+					'compare' => 'BETWEEN',
+				);
+			}
+		}
+
 		// if the field is filterable and selected by the user.
 		if ( isset( $_GET[ 'order_delivery_date_lite_filter' ] ) && $_GET[ 'order_delivery_date_lite_filter' ] ) {
 			$date = $_GET[ 'order_delivery_date_lite_filter' ];
@@ -409,37 +424,76 @@ class Orddd_Lite_Filter {
 	 * @return array
 	 */
 	public static function orddd_lite_add_search_fields( $search_fields ) {
-		foreach ( self::orddd_lite_get_date_label_variants() as $label ) {
-			if ( ! in_array( $label, $search_fields, true ) ) {
-				$search_fields[] = $label;
-			}
-		}
+		// Kept as a fallback for older orders that have no _orddd_lite_timestamp.
+		array_push( $search_fields, get_option( 'orddd_lite_delivery_date_field_label' ) );
 		return $search_fields;
 	}
 
 	/**
-	 * Get every label the delivery date may have been saved under.
+	 * Convert a typed search term into a [start, end] timestamp range covering that day.
 	 *
-	 * @return array Unique, non-empty labels.
+	 * @param string $term Search term typed in the orders search box.
+	 * @return array|false Array( start, end ) or false when the term is not a date.
 	 * @since 4.6.4
 	 */
-	public static function orddd_lite_get_date_label_variants() {
-		$option = 'orddd_lite_delivery_date_field_label';
-		$labels = array( get_option( $option ) );
+	public static function orddd_lite_get_search_date_range( $term ) {
+		$term = trim( wp_unslash( (string) $term ) );
+		if ( '' === $term ) {
+			return false;
+		}
 
-		if ( has_filter( 'wpml_active_languages' ) ) {
-			$original  = apply_filters( 'wpml_unfiltered_admin_string', get_option( $option ), $option );
-			$labels[]  = $original;
-			$languages = apply_filters( 'wpml_active_languages', null, array( 'skip_missing' => 0 ) );
+		// Add the PHP equivalent of the configured delivery date format here too if it is not listed.
+		$formats = apply_filters(
+			'orddd_lite_search_date_formats',
+			array( 'Y-m-d', 'd-m-Y', 'm/d/Y', 'd/m/Y', 'F j, Y', 'j F, Y', 'j F Y', 'M j, Y', 'l, F j, Y' )
+		);
+		$utc = new DateTimeZone( 'UTC' ); // Matches strtotime() usage in the existing filters.
 
-			if ( is_array( $languages ) ) {
-				foreach ( array_keys( $languages ) as $language_code ) {
-					$labels[] = apply_filters( 'wpml_translate_single_string', $original, 'admin_texts_' . $option, $option, $language_code );
-				}
+		foreach ( $formats as $format ) {
+			$date   = DateTime::createFromFormat( '!' . $format, $term, $utc );
+			$errors = DateTime::getLastErrors();
+			if ( $date && ( ! $errors || ( 0 === $errors['warning_count'] && 0 === $errors['error_count'] ) ) ) {
+				$start = $date->getTimestamp();
+				$end   = ( clone $date )->modify( '+1 day' )->getTimestamp() - 1;
+				return array( $start, $end );
 			}
 		}
 
-		return array_values( array_unique( array_filter( array_map( 'strval', $labels ) ) ) );
+		return false;
+	}
+
+	/**
+	 * Legacy (posts) order search: add orders whose delivery timestamp falls on the searched date,
+	 * regardless of the language the order was placed in.
+	 *
+	 * @param array  $order_ids     Order IDs found by WooCommerce.
+	 * @param string $term          Search term.
+	 * @param array  $search_fields Search fields.
+	 * @return array
+	 * @since 4.6.4
+	 */
+	public static function orddd_lite_add_date_search_results( $order_ids, $term, $search_fields ) {
+		$range = self::orddd_lite_get_search_date_range( $term );
+		if ( ! $range ) {
+			return $order_ids;
+		}
+
+		$ids = wc_get_orders(
+			array(
+				'limit'      => -1,
+				'return'     => 'ids',
+				'meta_query' => array(
+					array(
+						'key'     => '_orddd_lite_timestamp',
+						'value'   => $range,
+						'type'    => 'NUMERIC',
+						'compare' => 'BETWEEN',
+					),
+				),
+			)
+		);
+
+		return array_values( array_unique( array_merge( (array) $order_ids, (array) $ids ) ) );
 	}
 
 }
