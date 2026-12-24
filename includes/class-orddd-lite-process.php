@@ -432,6 +432,11 @@ class Orddd_Lite_Process {
 			$ts = '';
 		}
 
+		if ( '' !== $delivery_date && ! Orddd_Lite_Common::orddd_lite_is_valid_hidden_date( $delivery_date ) ) {
+			wc_add_notice( __( 'The selected delivery date is not valid. Please select another delivery date.', 'order-delivery-date' ), 'error' );
+			return;
+		}
+
 		if ( 'yes' === $is_delivery_enabled ) {
 			// Check if set, if its not set add an error.
 			if ( 'checked' === get_option( 'orddd_lite_date_field_mandatory' ) && '' === $delivery_date ) {
