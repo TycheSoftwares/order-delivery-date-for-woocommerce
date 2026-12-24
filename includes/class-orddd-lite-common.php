@@ -258,6 +258,11 @@ class Orddd_Lite_Common {
 			if ( isset( $data['_orddd_lite_timestamp'] ) ) {
 				$delivery_date_timestamp = $data['_orddd_lite_timestamp'][0];
 			}
+
+			// date_i18n() fails on years past 9999, which orders saved by older versions can hold.
+			if ( '' !== $delivery_date_timestamp && ( ! is_numeric( $delivery_date_timestamp ) || $delivery_date_timestamp < -62135596800 || $delivery_date_timestamp > 253402300799 ) ) {
+				return '';
+			}
 			
 			$delivery_date_formatted = '';
 			if ( '' !== $delivery_date_timestamp ) {
@@ -281,6 +286,19 @@ class Orddd_Lite_Common {
 
 
 	/**
+	 * Checks that a hidden delivery date is a real calendar date in d-m-Y form.
+	 *
+	 * @param mixed $delivery_date Value of the h_deliverydate field.
+	 * @return bool
+	 */
+	public static function orddd_lite_is_valid_hidden_date( $delivery_date ) {
+		if ( ! is_string( $delivery_date ) || ! preg_match( '/^(\d{1,2})-(\d{1,2})-(\d{4})$/D', $delivery_date, $parts ) ) {
+			return false;
+		}
+		return checkdate( (int) $parts[2], (int) $parts[1], (int) $parts[3] );
+	}
+
+	/**
 	 * Returns timestamp for the selected Delivery date
 	 *
 	 * @param string $delivery_date Selected Delivery Date.
@@ -295,6 +313,9 @@ class Orddd_Lite_Common {
 		$m        = 0;
 		$d        = 0;
 		$y        = 0;
+		if ( 'dd-mm-y' === $date_format && ! self::orddd_lite_is_valid_hidden_date( $delivery_date ) ) {
+			return '';
+		}
 		if ( '' !== $delivery_date ) {
 			switch ( $date_format ) {
 				case 'mm/dd/y':
@@ -511,6 +532,9 @@ class Orddd_Lite_Common {
 			$lockout_time_jarr = wp_json_encode( $lockout_time_arr );
 			update_option( 'orddd_lite_lockout_time_slot', $lockout_time_jarr );
 		}
+
+		$order->delete_meta_data( '_orddd_lite_booked_slot' );
+		$order->save();
 	}
 
 

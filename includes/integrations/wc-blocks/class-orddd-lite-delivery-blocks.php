@@ -58,6 +58,14 @@ class ORDDD_Lite_Delivery_Blocks {
 			}
 		}
 		if ( '' !== $delivery_date ) {
+			// Stop the request here so that nothing is saved on the draft order.
+			if ( ! Orddd_Lite_Common::orddd_lite_is_valid_hidden_date( $delivery_date ) ) {
+				throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException(
+					'orddd_lite_invalid_delivery_date',
+					esc_html__( 'The selected delivery date is not valid. Please select another delivery date.', 'order-delivery-date' ),
+					400
+				);
+			}
 			self::orddd_lite_validate_date_wpefield_cart_block( $order, $request );
 
 			Orddd_Lite_Common::update_order_meta( $order_id, get_option( 'orddd_lite_delivery_date_field_label' ), sanitize_text_field( wp_unslash( $data['e_deliverydate'] ) ), $order ); //phpcs:ignore
@@ -160,7 +168,7 @@ class ORDDD_Lite_Delivery_Blocks {
 						Orddd_Lite_Common::update_order_meta( $order_id, '_total_delivery_charges', '0', $order );
 					}
 
-					Orddd_Lite_Process::orddd_lite_update_lockout_timeslot( $h_deliverydate, $order_time_slot );
+					Orddd_Lite_Slot_Guard::book( $order, $h_deliverydate, $order_time_slot );
 				}
 				$order->save();
 			}

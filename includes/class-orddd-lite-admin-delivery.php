@@ -226,7 +226,7 @@ class Orddd_Lite_Admin_Delivery {
 					$delivery_details_updated = 'yes';
 				}
 
-				if ( isset( $_POST['h_deliverydate'] ) && '' !== $_POST['h_deliverydate'] ) { // phpcs:ignore
+				if ( isset( $_POST['h_deliverydate'] ) && Orddd_Lite_Common::orddd_lite_is_valid_hidden_date( $_POST['h_deliverydate'] ) ) { // phpcs:ignore
 					$delivery_date = $_POST['h_deliverydate']; // phpcs:ignore
 					$date_format   = 'dd-mm-y';
 					if ( $previous_order_h_date !== $_POST['h_deliverydate'] || // phpcs:ignore

@@ -205,7 +205,7 @@ class Orddd_Lite_Process {
 						Orddd_Lite_Common::update_order_meta( $order_id, '_total_delivery_charges', '0', $order  );
 					}
 
-					self::orddd_lite_update_lockout_timeslot( $h_deliverydate, $order_time_slot );
+					Orddd_Lite_Slot_Guard::book( $order, $h_deliverydate, $order_time_slot );
 				}
 				
 				$order->save();
@@ -430,6 +430,11 @@ class Orddd_Lite_Process {
 			$ts = wc_clean( wp_unslash( $_POST['orddd_lite_time_slot'] ) ); // phpcs:ignore
 		} else {
 			$ts = '';
+		}
+
+		if ( '' !== $delivery_date && ! Orddd_Lite_Common::orddd_lite_is_valid_hidden_date( $delivery_date ) ) {
+			wc_add_notice( __( 'The selected delivery date is not valid. Please select another delivery date.', 'order-delivery-date' ), 'error' );
+			return;
 		}
 
 		if ( 'yes' === $is_delivery_enabled ) {
@@ -782,6 +787,14 @@ class Orddd_Lite_Process {
 			}
 		}
 
+		// Values sent with the block checkout request take priority over the session.
+		if ( null !== Orddd_Lite_Slot_Guard::$request_slot ) {
+			$time_slot = Orddd_Lite_Slot_Guard::$request_slot;
+		}
+		if ( ! empty( Orddd_Lite_Slot_Guard::$request_date ) ) {
+			$delivery_date = Orddd_Lite_Slot_Guard::$request_date;
+		}
+
 		if ( '' !== $time_slot && 'choose' !== $time_slot && 'NA' !== $time_slot && 'select' !== $time_slot && ! is_null( $time_slot ) ) {
 			$time_slot_arr = explode( ' - ', $time_slot );
 			$from_time     = date( 'G:i', strtotime( $time_slot_arr[0] ) ); //phpcs:ignore
@@ -819,7 +832,7 @@ class Orddd_Lite_Process {
 				if ( gettype( json_decode( $v->dd ) ) === 'array' && count( json_decode( $v->dd ) ) > 0 ) {
 					$dd = json_decode( $v->dd );
 					foreach ( $dd as $dkey => $dval ) {
-						if ( $timeslot_selected === $time_slot_key && ( 'orddd_lite_weekday_' . $weekday === $dval || 'all' === $dval ) ) {
+						if ( Orddd_Lite_Slot_Guard::normalize( $timeslot_selected ) === Orddd_Lite_Slot_Guard::normalize( $time_slot_key ) && ( 'orddd_lite_weekday_' . $weekday === $dval || 'all' === $dval ) ) {
 							$additional_charges       = $v->additional_charges;
 							$additional_charges_label = $v->additional_charges_label;
 							if ( $additional_charges > 0 && '' !== $additional_charges ) {
@@ -835,7 +848,7 @@ class Orddd_Lite_Process {
 						}
 					}
 				} else {
-					if ( $timeslot_selected === $time_slot_key && ( 'orddd_lite_weekday_' . $weekday === $v->dd || 'all' === $v->dd ) ) {
+					if ( Orddd_Lite_Slot_Guard::normalize( $timeslot_selected ) === Orddd_Lite_Slot_Guard::normalize( $time_slot_key ) && ( 'orddd_lite_weekday_' . $weekday === $v->dd || 'all' === $v->dd ) ) {
 						$additional_charges       = $v->additional_charges;
 						$additional_charges_label = $v->additional_charges_label;
 						if ( $additional_charges > 0 && '' !== $additional_charges ) {
