@@ -1,4 +1,13 @@
 *** Order Delivery Date for WooCommerce ***
+2026-12-24 - version 5.0.1
+* Fix - Security: A crafted link opened by a logged-in administrator could escalate privileges through a cross-site request forgery vulnerability. Reported by Patchstack.
+* Fix - Security: The delivery calendar JSON endpoint exposed order data to unauthenticated users and was vulnerable to SQL injection.
+* Fix - Security: Logged-out visitors could view the delivery time slot of any order.
+* Fix - Calling get_cart() when the cart was unavailable during REST API (wp-json) requests caused a fatal error.
+* Fix - Admin order search by delivery date did not find orders placed in other languages.
+* Fix - The time slot field label could not be translated with WPML String Translation.
+* Fix - The Ship tab switched back to the Collection tab with the Assembler theme.
+
 2026-11-23 - version 5.0.0
 * Enhancement - Rebuilt the plugin's admin interface in React. The settings page now loads faster and saves without a full page reload.
 * Dev - Added REST endpoints (orddd/v1) for reading and updating settings, protected by capability checks and nonce verification.
