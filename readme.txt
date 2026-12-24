@@ -4,8 +4,8 @@ Donate link: https://www.paypal.me/TycheSoftwares
 Author URI: https://www.tychesoftwares.com/
 Tags: delivery date, delivery time, preparation time, woocommerce, pickup date
 Requires at least: 1.3
-Tested up to: 7.1.5
-Stable tag: 5.0.0
+Tested up to: 7.2
+Stable tag: 5.0.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -218,6 +218,15 @@ Upgrade if your store requires advanced delivery scheduling, delivery schedules 
 This plugin communicates with our tracking server to send usage data **only** if the user has explicitly opted in to usage tracking. For detailed information about what is tracked, please refer to our [usage tracking documentation](https://www.tychesoftwares.com/docs/woocommerce-order-delivery-date-lite/order-delivery-lite-usage-tracking/).
 
 == Changelog ==
+
+= 5.0.1 (24.12.2026)
+* Fix - Security: A crafted link opened by a logged-in administrator could escalate privileges through a cross-site request forgery vulnerability. Reported by Patchstack.
+* Fix - Security: The delivery calendar JSON endpoint exposed order data to unauthenticated users and was vulnerable to SQL injection.
+* Fix - Security: Logged-out visitors could view the delivery time slot of any order.
+* Fix - Calling get_cart() when the cart was unavailable during REST API (wp-json) requests caused a fatal error.
+* Fix - Admin order search by delivery date did not find orders placed in other languages.
+* Fix - The time slot field label could not be translated with WPML String Translation.
+* Fix - The Ship tab switched back to the Collection tab with the Assembler theme.
 
 = 5.0.0 (23.11.2026)
 * Enhancement - Rebuilt the plugin's admin interface in React. The settings page now loads faster and saves without a full page reload.
