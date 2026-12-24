@@ -54,6 +54,7 @@ require_once 'includes/orddd-lite-config.php';
 require_once 'includes/class-orddd-lite-common.php';
 require_once 'includes/settings/class-orddd-lite-settings.php';
 require_once 'includes/class-orddd-lite-process.php';
+require_once 'includes/class-orddd-lite-slot-guard.php';
 require_once 'includes/settings/class-orddd-lite-filter.php';
 require_once 'includes/class-orddd-lite-privacy.php';
 require_once 'includes/settings/class-orddd-lite-delivery-calendar.php';

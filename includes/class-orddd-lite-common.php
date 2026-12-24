@@ -532,6 +532,9 @@ class Orddd_Lite_Common {
 			$lockout_time_jarr = wp_json_encode( $lockout_time_arr );
 			update_option( 'orddd_lite_lockout_time_slot', $lockout_time_jarr );
 		}
+
+		$order->delete_meta_data( '_orddd_lite_booked_slot' );
+		$order->save();
 	}
 
 

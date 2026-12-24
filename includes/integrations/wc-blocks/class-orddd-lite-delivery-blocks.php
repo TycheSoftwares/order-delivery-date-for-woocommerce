@@ -168,7 +168,7 @@ class ORDDD_Lite_Delivery_Blocks {
 						Orddd_Lite_Common::update_order_meta( $order_id, '_total_delivery_charges', '0', $order );
 					}
 
-					Orddd_Lite_Process::orddd_lite_update_lockout_timeslot( $h_deliverydate, $order_time_slot );
+					Orddd_Lite_Slot_Guard::book( $order, $h_deliverydate, $order_time_slot );
 				}
 				$order->save();
 			}
