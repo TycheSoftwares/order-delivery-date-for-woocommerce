@@ -1967,7 +1967,7 @@ class Orddd_Lite_Common {
 			if (  isset( $_GET['page'] ) && 'wc-orders' === $_GET['page'] && ( ( isset( $_GET[ 'orderby' ] ) && '_orddd_lite_timestamp' === $_GET[ 'orderby' ] ) || ( ! isset( $_GET['orderby'] ) && 'on' === get_option( 'orddd_lite_show_column_on_orders_page_check' ) && 'on' === get_option( 'orddd_lite_enable_default_sorting_of_column' ) ) ) ) {
 				global $wpdb;
 				if( isset( $clauses['join'] ) ) {
-					$clauses['join'] .= "LEFT JOIN " . $wpdb->prefix . "wc_orders_meta wpm ON ( " . $wpdb->prefix . "wc_orders.id = wpm.order_id AND wpm.meta_key = '_orddd_lite_timestamp' ) LEFT JOIN " . $wpdb->prefix . "wc_orders_meta wpm2 ON ( " . $wpdb->prefix . "wc_orders.id = wpm2.order_id AND wpm2.meta_key = '_orddd_lite_timeslot_timestamp' )";
+					$clauses['join'] .= " LEFT JOIN " . $wpdb->prefix . "wc_orders_meta wpm ON ( " . $wpdb->prefix . "wc_orders.id = wpm.order_id AND wpm.meta_key = '_orddd_lite_timestamp' ) LEFT JOIN " . $wpdb->prefix . "wc_orders_meta wpm2 ON ( " . $wpdb->prefix . "wc_orders.id = wpm2.order_id AND wpm2.meta_key = '_orddd_lite_timeslot_timestamp' )";
 
 					$orderby = ( ! isset( $_GET['order'] ) || 'desc' === $_GET['order'] ) ? 'DESC' : 'ASC';
 					$orderby = " ( wpm.meta_value IS NULL OR wpm.meta_value = '' ), COALESCE( wpm2.meta_value, wpm.meta_value ) " . $orderby ." " ;
