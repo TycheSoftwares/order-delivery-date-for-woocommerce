@@ -111,7 +111,9 @@ class Orddd_Lite_Process {
 				$delivery_date = sanitize_text_field( wp_unslash( $_POST['h_deliverydate'] ) ); //phpcs:ignore
 			}
 
-			Orddd_Lite_Common::update_order_meta( $order_id, get_option( 'orddd_lite_delivery_date_field_label' ), sanitize_text_field( wp_unslash( $_POST['e_deliverydate'] ) ), $order ); //phpcs:ignore
+			// Build the label from h_deliverydate so that it always matches the timestamp & lockout.
+			$date_label = Orddd_Lite_Common::orddd_lite_get_delivery_date_label( $delivery_date, sanitize_text_field( wp_unslash( $_POST['e_deliverydate'] ) ) ); //phpcs:ignore
+			Orddd_Lite_Common::update_order_meta( $order_id, get_option( 'orddd_lite_delivery_date_field_label' ), $date_label, $order );
 
 			$timestamp = Orddd_Lite_Common::orddd_lite_get_timestamp( $delivery_date, $date_format );
 			Orddd_Lite_Common::update_order_meta( $order_id, '_orddd_lite_timestamp', $timestamp, $order );

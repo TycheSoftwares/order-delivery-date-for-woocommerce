@@ -60,7 +60,10 @@ class ORDDD_Lite_Delivery_Blocks {
 		if ( '' !== $delivery_date ) {
 			self::orddd_lite_validate_date_wpefield_cart_block( $order, $request );
 
-			Orddd_Lite_Common::update_order_meta( $order_id, get_option( 'orddd_lite_delivery_date_field_label' ), sanitize_text_field( wp_unslash( $data['e_deliverydate'] ) ), $order ); //phpcs:ignore
+			// Build the label from h_deliverydate so that it always matches the timestamp & lockout.
+			$posted_label = isset( $data['e_deliverydate'] ) ? sanitize_text_field( wp_unslash( $data['e_deliverydate'] ) ) : '';
+			$date_label   = Orddd_Lite_Common::orddd_lite_get_delivery_date_label( $delivery_date, $posted_label );
+			Orddd_Lite_Common::update_order_meta( $order_id, get_option( 'orddd_lite_delivery_date_field_label' ), $date_label, $order );
 
 			$timestamp = Orddd_Lite_Common::orddd_lite_get_timestamp( $delivery_date, $date_format );
 			Orddd_Lite_Common::update_order_meta( $order_id, '_orddd_lite_timestamp', $timestamp, $order );
