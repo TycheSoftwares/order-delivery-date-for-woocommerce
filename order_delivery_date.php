@@ -422,24 +422,7 @@ if ( ! class_exists( 'order_delivery_date_lite' ) ) {
 				wp_register_style( 'jquery-ui-style-orddd-lite', plugins_url( '/css/themes/' . $calendar_theme . '/jquery-ui.css', __FILE__ ), '', $wpefield_version, false );
 				wp_enqueue_style( 'jquery-ui-style-orddd-lite' );
 
-				if ( isset( $_GET['lang'] ) && '' !== $_GET['lang'] && null !== $_GET['lang'] ) {//phpcs:ignore
-					$language_selected = sanitize_text_field( wp_unslash( $_GET['lang'] ) );//phpcs:ignore
-				} else {
-					$language_selected = get_option( 'orddd_lite_language_selected' );
-					if ( defined( 'ICL_LANGUAGE_CODE' ) ) {
-						if ( constant( 'ICL_LANGUAGE_CODE' ) !== '' ) {
-							$wpml_current_language = constant( 'ICL_LANGUAGE_CODE' );
-							if ( ! empty( $wpml_current_language ) ) {
-								$language_selected = $wpml_current_language;
-							} else {
-								$language_selected = get_option( 'orddd_lite_language_selected' );
-							}
-						}
-					}
-					if ( '' === $language_selected ) {
-						$language_selected = 'en-GB';
-					}
-				}
+				$language_selected = orddd_lite_common::orddd_lite_get_datepicker_language();
 
 				wp_enqueue_script( $language_selected, plugins_url( "/js/i18n/jquery.ui.datepicker-$language_selected.js", __FILE__ ), array( 'jquery', 'jquery-ui-datepicker' ), $wpefield_version, false );
 
@@ -546,24 +529,7 @@ if ( ! class_exists( 'order_delivery_date_lite' ) ) {
 
 				wp_dequeue_script( 'initialize-datepicker' );
 
-				if ( isset( $_GET['lang'] ) && '' !== $_GET['lang'] && null !== $_GET['lang'] ) {//phpcs:ignore
-					$language_selected = sanitize_text_field( wp_unslash( $_GET['lang'] ) );//phpcs:ignore
-				} else {
-					$language_selected = get_option( 'orddd_lite_language_selected' );
-					if ( defined( 'ICL_LANGUAGE_CODE' ) ) {
-						if ( constant( 'ICL_LANGUAGE_CODE' ) !== '' ) {
-							$wpml_current_language = constant( 'ICL_LANGUAGE_CODE' );
-							if ( ! empty( $wpml_current_language ) ) {
-								$language_selected = $wpml_current_language;
-							} else {
-								$language_selected = get_option( 'orddd_lite_language_selected' );
-							}
-						}
-					}
-					if ( '' === $language_selected ) {
-						$language_selected = 'en-GB';
-					}
-				}
+				$language_selected = orddd_lite_common::orddd_lite_get_datepicker_language();
 
 				if ( ( ( is_cart() || has_block( 'woocommerce/cart' ) ) && 'on' === get_option('orddd_lite_delivery_date_on_cart_page' ) ) || is_checkout() || has_block( 'woocommerce/checkout' ) || ( function_exists( 'icl_object_id' ) && is_page( icl_object_id( wc_get_page_id( 'checkout' ), 'page', true ) ) ) ) {
 					wp_enqueue_script( $language_selected, plugins_url( "/js/i18n/jquery.ui.datepicker-$language_selected.js", __FILE__ ), array( 'jquery', 'jquery-ui-datepicker' ), $wpefield_version, false );
