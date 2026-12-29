@@ -590,6 +590,25 @@ class orddd_lite_class_view_deliveries {
 	 * @return string $csv Returns the strings which is created based on the delivery details
 	 */
 
+	/**
+	 * Make a value safe to write into a CSV cell.
+	 *
+	 * Security (SEC-008): a cell whose value begins with =, +, -, @, tab or CR is
+	 * executed as a formula by Excel / LibreOffice (OLE / formula injection). Prefix
+	 * such values with a single quote so they are treated as text, and escape any
+	 * embedded double quotes for CSV.
+	 *
+	 * @param string $value Raw cell value.
+	 * @return string
+	 */
+	public static function orddd_lite_csv_escape( $value ) {
+		$value = (string) $value;
+		if ( '' !== $value && preg_match( '/^[=+\-@\t\r]/', $value ) ) {
+			$value = "'" . $value;
+		}
+		return str_replace( '"', '""', $value );
+	}
+
 	public static function orddd_generate_csv( $report, $event_type = '' ) {
 		// Column Names
 		$csv  = __( 'Order ID', 'order-delivery-date' ) . ',' . __( 'Products', 'order-delivery-date' ) . ',' . __( 'Billing Address', 'order-delivery-date' ) . ',' . __( 'Shipping Address', 'order-delivery-date' ) . ',' . __( 'Shipping Method', 'order-delivery-date' ) . ',' . __( 'Delivery Date', 'order-delivery-date' ) . ',' . __( 'Delivery Time', 'order-delivery-date' ) . ',' . __( 'Order Date', 'order-delivery-date' );
@@ -612,16 +631,22 @@ class orddd_lite_class_view_deliveries {
 			} else {
 				$break = "\n";
 			}
-			// Create the data row
-			$csv .= $order_id . ',"';
+			// Create the data row (product column) — build the full cell, then neutralise.
+			$csv         .= $order_id . ',"';
+			$product_cell = '';
 			foreach ( $product_name as $id => $data ) {
-				$data['product'] = str_replace( '"', '""', $data['product'] );
-				$name            = str_replace( '<br>', "\n", $data['product'] );
-				$csv            .= strip_tags( $name ) . ' x ' . $data['quantity'] . $break;
+				$name          = str_replace( '<br>', "\n", $data['product'] );
+				$product_cell .= strip_tags( $name ) . ' x ' . $data['quantity'] . $break;
 			}
+			$csv .= self::orddd_lite_csv_escape( $product_cell );
 
-			// Create the data row
-			$csv .= '","' . $billing_address . '","' . $shipping_address . '","' . $shipping_method . '","' . $delivery_date . '","' . $delivery_time . '","' . $order_date . '"';
+			// Create the data row (remaining columns) — neutralise each cell (SEC-008).
+			$csv .= '","' . self::orddd_lite_csv_escape( $billing_address )
+				. '","' . self::orddd_lite_csv_escape( $shipping_address )
+				. '","' . self::orddd_lite_csv_escape( $shipping_method )
+				. '","' . self::orddd_lite_csv_escape( $delivery_date )
+				. '","' . self::orddd_lite_csv_escape( $delivery_time )
+				. '","' . self::orddd_lite_csv_escape( $order_date ) . '"';
 
 			$csv .= "\n";
 		}

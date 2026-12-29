@@ -82,7 +82,7 @@
 						var monthValue = inst.selectedMonth + 1;
 						var dayValue   = inst.selectedDay;
 						var yearValue  = inst.selectedYear;
-						var all        = dayValue + "-" + monthValue + "-" + yearValue;							
+						var all        = dayValue + "-" + monthValue + "-" + yearValue;
 					}
 					jQuery( "#e_deliverydate" ).blur();
 				}
@@ -94,13 +94,23 @@
 		);
 	}
 	if ( orddd_lite_params.orddd_lite_field_note != '' ) {
-		jQuery( "#e_deliverydate_field" ).append( "<small class='orddd_lite_field_note'>" + orddd_lite_params.orddd_lite_field_note + "</small>" );
+		// Security (SEC-009, defence in depth): set the note as text rather than
+		// appending it as HTML, so the sink is safe regardless of stored content.
+		jQuery( "#e_deliverydate_field" ).append(
+			jQuery( "<small/>", { "class": "orddd_lite_field_note", text: orddd_lite_params.orddd_lite_field_note } )
+		);
 	}
 	jQuery( document ).on( "click", '.ui-datepicker-close', function() {
 		jQuery( document ).trigger( "orddd_on_clear_text" );
 		jQuery( "#e_deliverydate" ).val( "" );
 		jQuery( "#h_deliverydate" ).val( '' );
 		jQuery('#e_deliverydate_hidden').val('');
+
+		// Block pages refresh their totals on the orddd_on_clear_text event. Other calendars on the page use the same button class.
+		var inst = jQuery.datepicker._curInst;
+		if ( '1' !== jsL10n.is_admin && '1' !== orddd_lite_params.orddd_is_cart_block && inst && 'e_deliverydate' === inst.id ) {
+			orddd_lite_clear_delivery_details();
+		}
 	})
 
 	jQuery( document ).on( "change", "#orddd_lite_time_slot", function() {
@@ -124,7 +134,7 @@
 
 		jQuery( "body" ).trigger( "update_checkout" );
 		if ( 'on' == orddd_lite_params.orddd_lite_delivery_date_on_cart_page && orddd_lite_params.orddd_is_cart == '1' ) {
-			jQuery( "#hidden_timeslot" ).val( jQuery( "#orddd_lite_time_slot" ).find(":selected").val() );
+			orddd_lite_set_cart_hidden_fields();
 			jQuery( "body" ).trigger( "wc_update_cart" );
 		}
 		jQuery( "body" ).trigger( "change_orddd_time_slot", [ jQuery( this ) ] );
@@ -138,11 +148,11 @@
 	if( '1' == jsL10n.is_admin ) {
 		jQuery( "#save_delivery_date" ).click(function() {
 			save_delivery_dates( 'no' );
-		}); 
+		});
 
 		jQuery( "#save_delivery_date_and_notify" ).click(function() {
 			save_delivery_dates( 'yes' );
-		});        
+		});
 	}
 }
 );
@@ -204,8 +214,8 @@ if( 'no' == orddd_lite_admin_params.orddd_lite_delivery_enabled ) {
 	jQuery( "#save_delivery_date_button" ).remove();
 	jQuery( "#delivery_charges" ).remove();
 	jQuery( "#delivery_charges_notes" ).remove();
-	jQuery( "#is_virtual_product" ).html( "Delivery date settings are not enabled for the products." );                    
-} 
+	jQuery( "#is_virtual_product" ).html( "Delivery date settings are not enabled for the products." );
+}
 
 jQuery('.ui-datepicker-close').on( 'click', function(){
 	jQuery( '#e_deliverydate' ).val( "" );
@@ -221,7 +231,7 @@ jQuery('.ui-datepicker-close').on( 'click', function(){
 * @function show_admin_times
 * @memberof orddd_initialize_functions
 * @param {date} date - Date
-* @param {object} inst 
+* @param {object} inst
 * @since 3.13.0
 */
 function show_admin_times( date, inst ) {
@@ -259,7 +269,7 @@ if( orddd_lite_params.orddd_lite_enable_time_slot == "on" ) {
 				} else {
 					jQuery( "#orddd_lite_time_slot" ).attr( "style", "cursor: pointer !important" );
 				}
-				jQuery( "#orddd_lite_time_slot" ).removeAttr( "disabled" ); 
+				jQuery( "#orddd_lite_time_slot" ).removeAttr( "disabled" );
 				// If there is weglot plugin is active then it will return the response with non-translatable div with id time_slot_var so we will check for that below and if it has that div then it will use its html() as response text.
 				response_text = jQuery( jQuery.parseHTML( response ) ).filter("#time_slot_var");
 				if ( response_text.length ) {
@@ -270,6 +280,43 @@ if( orddd_lite_params.orddd_lite_enable_time_slot == "on" ) {
 		}
 	}
 }
+}
+
+/**
+* Copies the selected delivery date & time slot to the hidden fields in the cart form, so they are sent when the cart is updated.
+*
+* @function orddd_lite_set_cart_hidden_fields
+* @memberof orddd_lite_initialize
+*/
+function orddd_lite_set_cart_hidden_fields() {
+	jQuery( "#hidden_deliverydate" ).val( jQuery( "#h_deliverydate" ).val() );
+	jQuery( "#hidden_timeslot" ).val( jQuery( "#orddd_lite_time_slot" ).find( ":selected" ).val() );
+}
+
+/**
+* Clears the time slot & the remembered selection when the delivery date is cleared, and refreshes the totals.
+*
+* @function orddd_lite_clear_delivery_details
+* @memberof orddd_lite_initialize
+*/
+function orddd_lite_clear_delivery_details() {
+	localStorage.removeItem( "orddd_lite_storage_next_time" );
+	localStorage.removeItem( "orddd_deliverydate_lite_session" );
+	localStorage.removeItem( "h_deliverydate_lite_session" );
+	localStorage.removeItem( "orddd_lite_time_slot" );
+
+	if ( jQuery( "#orddd_lite_time_slot" ).length > 0 ) {
+		// The time slots listed belong to the date which is cleared.
+		orddd_load_time_slots( "select" );
+		jQuery( "#orddd_lite_time_slot" ).trigger( "change.select2" );
+		jQuery( "#orddd_lite_time_slot_hidden" ).val( "" );
+	}
+
+	jQuery( "body" ).trigger( "update_checkout" );
+	if ( 'on' == orddd_lite_params.orddd_lite_delivery_date_on_cart_page && orddd_lite_params.orddd_is_cart == '1' ) {
+		orddd_lite_set_cart_hidden_fields();
+		jQuery( "body" ).trigger( "wc_update_cart" );
+	}
 }
 
 /**
@@ -344,18 +391,18 @@ if( orddd_lite_params.orddd_lite_enable_time_slot == "on" ) {
 				} else {
 					jQuery( "#orddd_lite_time_slot" ).attr( "style", "cursor: pointer !important" );
 				}
-				jQuery( "#orddd_lite_time_slot" ).removeAttr( "disabled" ); 
+				jQuery( "#orddd_lite_time_slot" ).removeAttr( "disabled" );
 
 				if( '1' !== orddd_lite_params.orddd_is_cart_block ) {
 					orddd_load_time_slots( response );
 					//for Divi theme hidden field on checkout page.
 					jQuery( "input[name='orddd_lite_time_slot']" ).val( jQuery( "#orddd_lite_time_slot" ).find(":selected").val() );
-				} 
+				}
 
 				if( option_selected == "on" || ( 'on' == orddd_lite_params.orddd_lite_delivery_date_on_cart_page && localStorage.getItem( "orddd_lite_time_slot" ) != '' ) ) {
 						jQuery( "body" ).trigger( "update_checkout" );
 						if ( 'on' == orddd_lite_params.orddd_lite_delivery_date_on_cart_page && orddd_lite_params.orddd_is_cart == '1' ) {
-							jQuery( "#hidden_timeslot" ).val( jQuery( "#orddd_lite_time_slot" ).find(":selected").val() );
+							orddd_lite_set_cart_hidden_fields();
 							if ( '1' !== orddd_lite_params.orddd_is_cart_block ) {
 								jQuery( "body" ).trigger( "wc_update_cart" );
 							}
@@ -369,7 +416,7 @@ if( orddd_lite_params.orddd_lite_enable_time_slot == "on" ) {
 } else {
 	jQuery( "body" ).trigger( "update_checkout" );
 	if ( 'on' == orddd_lite_params.orddd_lite_delivery_date_on_cart_page && orddd_lite_params.orddd_is_cart == '1' ) {
-		jQuery( "#hidden_timeslot" ).val( jQuery( "#orddd_lite_time_slot" ).find(":selected").val() );
+		orddd_lite_set_cart_hidden_fields();
 		jQuery( "body" ).trigger( "wc_update_cart" );
 	}
 }
@@ -484,7 +531,7 @@ if( typeof( e_deliverydate_session ) != 'undefined' && e_deliverydate_session !=
 	if ( h_deliverydate_session ) {
 		var default_date_arr = h_deliverydate_session.split( '-' );
 		var default_date = new Date( default_date_arr[ 1 ] + '/' + default_date_arr[ 0 ] + '/' + default_date_arr[ 2 ] );
-		
+
 		var delay_weekday = default_date.getDay();
 		var day           = 'orddd_lite_weekday_' + delay_weekday;
 		var enabled       = dwd( default_date );
@@ -517,7 +564,7 @@ if( typeof( e_deliverydate_session ) != 'undefined' && e_deliverydate_session !=
 
 		jQuery( "body" ).trigger( "update_checkout" );
 		if ( 'on' == orddd_lite_params.orddd_lite_delivery_date_on_cart_page && orddd_lite_params.orddd_is_cart == '1') {
-			jQuery( "#hidden_timeslot" ).val( jQuery( "#orddd_lite_time_slot" ).find(":selected").val() );
+			orddd_lite_set_cart_hidden_fields();
 			if ( '1' !== orddd_lite_params.orddd_is_cart_block ) {
 				jQuery( "body" ).trigger( "wc_update_cart" );
 			}
@@ -595,7 +642,7 @@ for ( j = current_weekday; current_time <= delay_time; j++ ) {
 						delay_days.setDate( delay_days.getDate() + 1 );
 						delay_time = delay_days.getTime();
 					}
-					
+
 					current_day.setDate( current_day.getDate() + 1 );
 					current_time    = current_day.getTime();
 					current_weekday = current_day.getDay();
@@ -757,7 +804,7 @@ return nW[ 0 ] ? nd( date ) : nW;
 * @since 1.0
 */
 function avd( date, inst ) {
-// Added to not translate the calendar when the site is translated using Google Translator. 
+// Added to not translate the calendar when the site is translated using Google Translator.
 inst.dpDiv.addClass( 'notranslate' );
 
 var disabledDays = JSON.parse( '[' + orddd_lite_params.orddd_lite_holidays + ']' );
@@ -955,7 +1002,7 @@ switch ( interval ) {
 }
 
 
-/** 
+/**
 * Load the time slots in the time slot dropdown on select of date
 *
 * @function orddd_load_time_slots
@@ -975,7 +1022,7 @@ for( i = 0; i < orddd_time_slots.length; i++ ) {
 		if( typeof time_slot_to_display[ 3 ] != 'undefined' ) {
 			jQuery( "#orddd_lite_time_slot option:selected" ).removeAttr( "selected" );
 			jQuery( "#orddd_lite_time_slot" ).append( jQuery( "<option></option>" ).attr( {value:time_slot_to_display[ 0 ], selected:"selected"}).text( jsL10n.asapText ) );
-			selected_value = time_slot_to_display[ 0 ];    
+			selected_value = time_slot_to_display[ 0 ];
 		} else {
 			jQuery( "#orddd_lite_time_slot" ).append( jQuery( "<option></option>" ).attr( {value:time_slot_to_display[ 0 ]} ).text( jsL10n.asapText ) );
 		}
@@ -983,7 +1030,7 @@ for( i = 0; i < orddd_time_slots.length; i++ ) {
 		if( typeof time_slot_to_display[ 3 ] != 'undefined' ) {
 			jQuery( "#orddd_lite_time_slot option:selected" ).removeAttr( "selected" );
 			jQuery( "#orddd_lite_time_slot" ).append( jQuery( "<option></option>" ).attr( {value:time_slot_to_display[ 0 ], selected:"selected"}).text( jsL10n.NAText ) );
-			selected_value = time_slot_to_display[ 0 ];    
+			selected_value = time_slot_to_display[ 0 ];
 		} else {
 			jQuery( "#orddd_lite_time_slot" ).append( jQuery( "<option></option>" ).attr( {value:time_slot_to_display[ 0 ]} ).text( jsL10n.NAText ) );
 		}
@@ -1081,11 +1128,11 @@ if( orddd_lite_admin_params.orddd_lite_admin_url != '' && typeof( orddd_lite_adm
 
 jQuery.ajaxPrefilter( function(options, originalOptions, jqXHR) {
 
-const query = options.url.substring(options.url.indexOf('?') + 1);	
+const query = options.url.substring(options.url.indexOf('?') + 1);
 var urlParams = new URLSearchParams(query);
 const wcAjax = urlParams.get('wc-ajax');
 
-if ( 'checkout' == wcAjax && options.data.indexOf( 'h_deliverydate' ) == -1 ) {	
+if ( 'checkout' == wcAjax && options.data.indexOf( 'h_deliverydate' ) == -1 ) {
 	if( '' !== jQuery('#h_deliverydate').val() ){
 		options.data += '&h_deliverydate=' + jQuery('#h_deliverydate').val();
 	}

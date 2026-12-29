@@ -442,11 +442,12 @@ class Orddd_Lite_Common {
 		$timeslot            = '';
 		$total_quantities    = 1;
 		$time_field_label    = '' !== get_option( 'orddd_lite_delivery_timeslot_field_label' ) ? get_option( 'orddd_lite_delivery_timeslot_field_label' ) : 'Time Slot';
-		$timeslot_post_meta  = Orddd_Lite_Common::get_order_meta( $order_id, $time_field_label );
+		$timeslot_post_meta  = Orddd_Lite_Common::get_order_meta( $order_id, $time_field_label, true );
 		$time_format_to_show = self::orddd_lite_get_time_format();
 
-		if ( isset( $timeslot_post_meta[0] ) && '' !== $timeslot_post_meta[0] && null !== $timeslot_post_meta[0] ) {
-			$timeslot = $timeslot_post_meta[0];
+		// ASAP orders are never counted against a time slot, so there is nothing to release for them.
+		if ( is_string( $timeslot_post_meta ) && '' !== $timeslot_post_meta && __( 'As Soon As Possible.', 'order-delivery-date' ) !== $timeslot_post_meta ) {
+			$timeslot = self::orddd_lite_change_time_slot_format( $timeslot_post_meta, $time_format_to_show );
 		}
 
 		$delivery_date = '';
@@ -463,7 +464,7 @@ class Orddd_Lite_Common {
 		foreach ( $lockout_days_arr as $k => $v ) {
 			$orders = $v->o;
 			if ( $delivery_date === $v->d ) {
-				if ( '1' === $v->o ) {
+				if ( (int) $v->o <= 1 ) {
 					unset( $lockout_days_arr[ $k ] );
 				} else {
 					$orders                 = $v->o - 1;
@@ -475,7 +476,7 @@ class Orddd_Lite_Common {
 			}
 		}
 
-		$lockout_days_jarr = wp_json_encode( $lockout_days_arr );
+		$lockout_days_jarr = wp_json_encode( array_values( $lockout_days_arr ) );
 		update_option( 'orddd_lite_lockout_days', $lockout_days_jarr );
 
 		if ( '' !== $timeslot ) {
@@ -495,8 +496,8 @@ class Orddd_Lite_Common {
 			foreach ( $lockout_time_arr as $k => $v ) {
 				$orders        = $v->o;
 				$time_to_check = self::orddd_lite_change_time_slot_format( $v->t, $time_format_to_show );
-				if ( $timeslot == $v->t && $lockout_date == $v->d ) { //phpcs:ignore
-					if ( $v->o == $total_quantities ) { //phpcs:ignore
+				if ( $timeslot === $time_to_check && $lockout_date === $v->d ) {
+					if ( (int) $v->o <= $total_quantities ) {
 						unset( $lockout_time_arr[ $k ] );
 					} else {
 						$orders                 = $v->o - $total_quantities;
@@ -508,7 +509,7 @@ class Orddd_Lite_Common {
 					}
 				}
 			}
-			$lockout_time_jarr = wp_json_encode( $lockout_time_arr );
+			$lockout_time_jarr = wp_json_encode( array_values( $lockout_time_arr ) );
 			update_option( 'orddd_lite_lockout_time_slot', $lockout_time_jarr );
 		}
 	}
@@ -2104,7 +2105,12 @@ class Orddd_Lite_Common {
 				$year_str  = str_replace( 'yy', '%Y', $month_str );
 				break;
 			default:
-				$year_str = $date_format;
+				// Security: never return an unknown (possibly attacker-controlled) option
+				// value into the SQL STR_TO_DATE() expressions. All formats the plugin
+				// actually supports are enumerated above, so any other value is treated as
+				// the plugin default format ( 'd MM, yy' => '%e %M, %Y' ) instead of being
+				// passed through verbatim. See security finding SEC-001.
+				$year_str = '%e %M, %Y';
 				break;
 		}
 		return $year_str;

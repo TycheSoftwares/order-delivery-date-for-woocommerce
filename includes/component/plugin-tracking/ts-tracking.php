@@ -139,26 +139,41 @@ class Orddd_Lite_TS_Tracking {
 		 */
 	public static function ts_reset_tracking_setting() {
 
-		if ( isset( $_GET ['ts_action'] ) && 'reset_tracking' === $_GET ['ts_action'] ) { //phpcs:ignore
-			Tyche_Plugin_Tracking::reset_tracker_setting( 'orddd_lite' );
-			$ts_url = remove_query_arg( 'ts_action' );
-			wp_safe_redirect( $ts_url );
+		if ( ! isset( $_GET['ts_action'] ) || 'reset_tracking' !== $_GET['ts_action'] ) { // phpcs:ignore
+			return;
 		}
+
+		// Security (SEC-005): this handler runs on admin_init, which also fires on
+		// admin-post.php for unauthenticated requests. Require both a capability and a
+		// valid nonce so an anonymous visitor cannot reset the tracking state.
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+		if ( ! isset( $_GET['_wpnonce'] )
+			|| ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'orddd_lite_reset_tracking' ) ) {
+			return;
+		}
+
+		Tyche_Plugin_Tracking::reset_tracker_setting( 'orddd_lite' );
+		$ts_url = remove_query_arg( array( 'ts_action', '_wpnonce' ) );
+		wp_safe_redirect( $ts_url );
+		exit;
 	}
 		/**
 		 * Reset tracking setting via AJAX.
 		 */
 	public static function ts_reset_tracking_setting_ajax() {
+		// Security (SEC-007): verify a nonce so this state-changing action cannot be
+		// triggered cross-site (CSRF) against a logged-in shop manager / admin.
+		check_ajax_referer( 'orddd_lite_reset_tracking', 'security' );
+
 		if ( ! current_user_can( 'manage_woocommerce' ) ) {
 			wp_send_json( array( 'message' => 'error' ) );
 		}
 
-		$plugin_short_name = isset( $_POST['plugin_short_name'] ) ? sanitize_text_field( wp_unslash( $_POST['plugin_short_name'] ) ) : ''; // phpcs:ignore
-		if ( '' === $plugin_short_name ) {
-			wp_send_json( array( 'message' => 'error' ) );
-		}
-
-		Tyche_Plugin_Tracking::reset_tracker_setting( $plugin_short_name );
+		// Security (SEC-007): never reset tracking for an attacker-named plugin; this
+		// handler only ever resets this plugin's own tracking state.
+		Tyche_Plugin_Tracking::reset_tracker_setting( 'orddd_lite' );
 		wp_send_json( array( 'message' => 'success' ) );
 	}
 
@@ -243,8 +258,16 @@ class Orddd_Lite_TS_Tracking {
 		$domain_value                 = isset( $wcap_restrict_domain_address ) ? esc_attr( $wcap_restrict_domain_address ) : '';
 		// Next, we update the name attribute to access this element's ID in the context of the display options array
 		// We also access the show_header element of the options collection in the call to the checked() helper function.
-		$ts_action = self::$ts_settings_page . '&amp;ts_action=reset_tracking';
-		printf( '<a href="' . $ts_action . '" class="button button-large reset_tracking">Reset</a>' );//phpcs:ignore
+		// Security (SEC-005): carry a nonce on the reset link so the handler can verify
+		// the request was a deliberate admin action.
+		$ts_action = add_query_arg(
+			array(
+				'ts_action' => 'reset_tracking',
+				'_wpnonce'  => wp_create_nonce( 'orddd_lite_reset_tracking' ),
+			),
+			self::$ts_settings_page
+		);
+		printf( '<a href="%s" class="button button-large reset_tracking">Reset</a>', esc_url( $ts_action ) );
 
 		// Here, we'll take the first argument of the array and add it to a label next to the checkbox.
 		$html = '<label for="wcap_restrict_domain_address_label"> ' . $args[0] . '</label>';

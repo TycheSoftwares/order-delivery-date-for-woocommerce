@@ -111,9 +111,24 @@ class Orddd_Lite_Process {
 				$delivery_date = sanitize_text_field( wp_unslash( $_POST['h_deliverydate'] ) ); //phpcs:ignore
 			}
 
-			Orddd_Lite_Common::update_order_meta( $order_id, get_option( 'orddd_lite_delivery_date_field_label' ), sanitize_text_field( wp_unslash( $_POST['e_deliverydate'] ) ), $order ); //phpcs:ignore
-
 			$timestamp = Orddd_Lite_Common::orddd_lite_get_timestamp( $delivery_date, $date_format );
+
+			// Security (SEC-003): derive the displayed delivery date from the validated
+			// hidden date so the human-readable value stored on the order can never
+			// diverge from the booked timestamp. Only fall back to the posted display
+			// value if the hidden date cannot be parsed.
+			global $orddd_lite_date_formats;
+			$display_label  = sanitize_text_field( wp_unslash( $_POST['e_deliverydate'] ) ); //phpcs:ignore
+			$display_format = get_option( 'orddd_lite_delivery_date_format' );
+			if ( '' !== $delivery_date && $timestamp && isset( $orddd_lite_date_formats[ $display_format ] ) ) {
+				$regenerated = date_i18n( $orddd_lite_date_formats[ $display_format ], (int) $timestamp );
+				$regenerated = Orddd_Lite_Common::delivery_date_lite_language( $regenerated, (int) $timestamp );
+				if ( '' !== $regenerated ) {
+					$display_label = $regenerated;
+				}
+			}
+
+			Orddd_Lite_Common::update_order_meta( $order_id, get_option( 'orddd_lite_delivery_date_field_label' ), $display_label, $order );
 			Orddd_Lite_Common::update_order_meta( $order_id, '_orddd_lite_timestamp', $timestamp, $order );
 			self::orddd_lite_update_lockout_days( $delivery_date );
 		} else {
@@ -128,6 +143,12 @@ class Orddd_Lite_Process {
 			}
 		}
 		$order->save();
+
+		// Clear the selection made on the cart page so that it is not charged on the customer's next cart.
+		if ( WC()->session ) {
+			WC()->session->__unset( 'h_deliverydate' );
+			WC()->session->__unset( 'orddd_lite_time_slot' );
+		}
 	}
 
 	/**
@@ -460,6 +481,73 @@ class Orddd_Lite_Process {
 
 		$delivery_time = strtotime( $delivery_date );
 
+		// -----------------------------------------------------------------
+		// Security (SEC-002 / SEC-003 / SEC-004): the booking constraints are
+		// enforced by the datepicker UI only. Re-validate them on the server so
+		// a crafted checkout request cannot book an unavailable date, an unknown
+		// time slot, a date whose display value differs from the stored value, or
+		// exceed the configured delivery capacity.
+		// -----------------------------------------------------------------
+		if ( false !== $delivery_time ) {
+
+			// (SEC-003) Reject disabled weekdays.
+			$orddd_weekday = (int) gmdate( 'w', $delivery_time );
+			if ( 'checked' !== get_option( 'orddd_lite_weekday_' . $orddd_weekday ) ) {
+				wc_add_notice( __( 'The selected delivery date is not available for delivery. Please select another date.', 'order-delivery-date' ), 'error' );
+			}
+
+			// (SEC-003) Reject holidays (stored as n-j-Y).
+			$orddd_holidays_opt = get_option( 'orddd_lite_holidays' );
+			if ( '' !== $orddd_holidays_opt && '[]' !== $orddd_holidays_opt ) {
+				$orddd_holidays = json_decode( $orddd_holidays_opt );
+				if ( is_array( $orddd_holidays ) ) {
+					$orddd_day_key = gmdate( 'n-j-Y', $delivery_time );
+					foreach ( $orddd_holidays as $orddd_h ) {
+						if ( isset( $orddd_h->d ) && $orddd_day_key === $orddd_h->d ) {
+							wc_add_notice( __( 'The selected delivery date is a holiday. Please select another date.', 'order-delivery-date' ), 'error' );
+							break;
+						}
+					}
+				}
+			}
+
+			// (SEC-003) Reject dates beyond the allowed booking window.
+			$orddd_num_dates = (int) get_option( 'orddd_lite_number_of_dates' );
+			if ( $orddd_num_dates > 0 ) {
+				$orddd_max_time = strtotime( '+' . $orddd_num_dates . ' days', current_time( 'timestamp' ) ); // phpcs:ignore
+				if ( $delivery_time > $orddd_max_time ) {
+					wc_add_notice( __( 'The selected delivery date is outside the allowed delivery period. Please select another date.', 'order-delivery-date' ), 'error' );
+				}
+			}
+
+			// (SEC-004) Reject once the configured daily capacity is reached.
+			$orddd_max_per_day = (int) get_option( 'orddd_lite_lockout_date_after_orders' );
+			if ( $orddd_max_per_day > 0 ) {
+				$orddd_lockout = get_option( 'orddd_lite_lockout_days' );
+				if ( '' !== $orddd_lockout && '[]' !== $orddd_lockout && '{}' !== $orddd_lockout ) {
+					$orddd_lockout_arr = json_decode( $orddd_lockout );
+					$orddd_day_lock    = gmdate( 'n-j-Y', $delivery_time );
+					if ( is_array( $orddd_lockout_arr ) ) {
+						foreach ( $orddd_lockout_arr as $orddd_l ) {
+							if ( isset( $orddd_l->d, $orddd_l->o ) && $orddd_day_lock === $orddd_l->d && (int) $orddd_l->o >= $orddd_max_per_day ) {
+								wc_add_notice( __( 'No delivery capacity remains for the selected date. Please select another date.', 'order-delivery-date' ), 'error' );
+								break;
+							}
+						}
+					}
+				}
+			}
+
+			// (SEC-002) Reject a time slot that does not exist in configuration.
+			if ( 'on' === get_option( 'orddd_lite_enable_time_slot' ) ) {
+				$orddd_submitted_slot = isset( $_POST['orddd_lite_time_slot'] ) ? sanitize_text_field( wp_unslash( $_POST['orddd_lite_time_slot'] ) ) : ''; // phpcs:ignore
+				if ( ! in_array( $orddd_submitted_slot, array( '', 'choose', 'select', 'NA', 'asap' ), true )
+					&& ! self::orddd_lite_is_valid_time_slot( $orddd_submitted_slot, $orddd_weekday ) ) {
+					wc_add_notice( __( 'The selected delivery time slot is not valid. Please select another time slot.', 'order-delivery-date' ), 'error' );
+				}
+			}
+		}
+
 		$gmt = false;
 		if( has_filter( 'orddd_gmt_calculations' ) ) {
 			$gmt = apply_filters( 'orddd_gmt_calculations', '' );
@@ -508,6 +596,61 @@ class Orddd_Lite_Process {
 			}
 			wc_add_notice( $message, $notice_type = 'error' );
 		}
+	}
+
+	/**
+	 * Check whether a submitted time slot exists in the configured slot log and is
+	 * applicable to the given weekday. Used to reject fabricated / unavailable
+	 * slots on the server (security finding SEC-002). Both the submitted slot and
+	 * the stored slot keys are normalised through strtotime()/date( 'G:i' ) so that
+	 * 12h/24h and leading-zero variations compare equal.
+	 *
+	 * @param string $time_slot Submitted time slot label, e.g. "10:00 - 12:00".
+	 * @param int    $weekday   Weekday index (0 = Sunday) of the delivery date.
+	 * @return bool
+	 */
+	public static function orddd_lite_is_valid_time_slot( $time_slot, $weekday ) {
+		$log = get_option( 'orddd_lite_delivery_time_slot_log' );
+		if ( in_array( $log, array( '', 'null', '{}', '[]', false ), true ) ) {
+			return false;
+		}
+		$log_arr = json_decode( $log );
+		if ( ! is_array( $log_arr ) ) {
+			return false;
+		}
+
+		$parts = explode( ' - ', $time_slot );
+		$from  = date( 'G:i', strtotime( $parts[0] ) ); // phpcs:ignore
+		if ( isset( $parts[1] ) && '' !== $parts[1] ) {
+			$selected = $from . ' - ' . date( 'G:i', strtotime( $parts[1] ) ); // phpcs:ignore
+		} else {
+			$selected = $from;
+		}
+
+		foreach ( $log_arr as $v ) {
+			$ft = date( 'G:i', strtotime( $v->fh . ':' . trim( $v->fm ) ) ); // phpcs:ignore
+			if ( 00 != $v->th ) { // phpcs:ignore
+				$key = $ft . ' - ' . date( 'G:i', strtotime( $v->th . ':' . trim( $v->tm ) ) ); // phpcs:ignore
+			} else {
+				$key = $ft;
+			}
+
+			if ( $selected !== $key ) {
+				continue;
+			}
+
+			// Check weekday applicability. dd is either a JSON array or a single value.
+			$dd   = isset( $v->dd ) ? $v->dd : 'all';
+			$days = json_decode( $dd );
+			if ( ! is_array( $days ) ) {
+				$days = array( $dd );
+			}
+			if ( in_array( 'all', $days, true ) || in_array( 'orddd_lite_weekday_' . $weekday, $days, true ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -720,7 +863,17 @@ class Orddd_Lite_Process {
 		$time_slot     = '';
 		$total_fees    = 0;
 		
-		if ( isset( $_POST['post_data'] ) ) { // phpcs:ignore
+		// Security (SEC-002): post_data is only the authoritative source during the
+		// update_order_review AJAX, where the real checkout fields are not posted at
+		// top level. On the final checkout submission the real h_deliverydate /
+		// orddd_lite_time_slot fields ARE posted at top level and are what get saved on
+		// the order, so they must take precedence. Parsing post_data first allowed an
+		// attacker to send a cheap/free slot in post_data (dropping the fee) while the
+		// real, paid slot was still saved against the order. Only trust post_data when
+		// the real fields are absent from the request.
+		$orddd_has_real_fields = ( isset( $_POST['h_deliverydate'] ) || isset( $_POST['orddd_lite_time_slot'] ) ); // phpcs:ignore
+
+		if ( isset( $_POST['post_data'] ) && ! $orddd_has_real_fields ) { // phpcs:ignore
 
 			$delivery_date_type = preg_match( '/h_deliverydate=(.*?)&/', $_POST['post_data'], $matches ); // phpcs:ignore
 			if ( isset( $matches[1] ) ) {
@@ -734,7 +887,7 @@ class Orddd_Lite_Process {
 			}
 		}
 
-		$delivery_on_cart = get_option( 'orddd_delivery_date_on_cart_page' );
+		$delivery_on_cart = get_option( 'orddd_lite_delivery_date_on_cart_page' );
 		$is_cart          = is_cart();
 		
 		if ( version_compare( get_bloginfo( 'version' ), '4.7.0', '>=' ) ) {
@@ -745,8 +898,10 @@ class Orddd_Lite_Process {
 		
 		
 		if ( '' === $delivery_date ) {
-			if ( isset( $_POST['h_deliverydate'] ) ) { // phpcs:ignore
-				 $delivery_date = $_POST['h_deliverydate']; // phpcs:ignore
+			// WooCommerce rebuilds the cart form on every update & posts empty values, so use the session for those.
+			// An empty date posted along with a time slot means that the customer has cleared the date.
+			if ( isset( $_POST['h_deliverydate'] ) && ( ! $is_cart || '' !== $_POST['h_deliverydate'] || ! empty( $_POST['orddd_lite_time_slot'] ) ) ) { // phpcs:ignore
+				$delivery_date = sanitize_text_field( wp_unslash( $_POST['h_deliverydate'] ) ); // phpcs:ignore
 				if ( $is_cart && 'on' === $delivery_on_cart ) {
 					WC()->session->set( 'h_deliverydate', $delivery_date );
 				}
@@ -764,8 +919,8 @@ class Orddd_Lite_Process {
 		}
 
 		if ( '' === $time_slot ) {
-			if ( isset( $_POST['orddd_lite_time_slot'] ) ) { // phpcs:ignore
-				 $time_slot = $_POST['orddd_lite_time_slot']; // phpcs:ignore
+			if ( isset( $_POST['orddd_lite_time_slot'] ) && ( ! $is_cart || '' !== $_POST['orddd_lite_time_slot'] ) ) { // phpcs:ignore
+				$time_slot = sanitize_text_field( wp_unslash( $_POST['orddd_lite_time_slot'] ) ); // phpcs:ignore
 				if ( $is_cart && 'on' === $delivery_on_cart ) {
 					WC()->session->set( 'orddd_lite_time_slot', $time_slot );
 				}
@@ -870,6 +1025,7 @@ class Orddd_Lite_Process {
 	 * @since 3.16.0
 	 */
 	public static function orddd_lite_show_hidden_fields() {
+		echo '<input type="hidden" name="h_deliverydate" id="hidden_deliverydate" value="">';
 		echo '<input type="hidden" name="orddd_lite_time_slot" id="hidden_timeslot" value="">';
 	}
 }
