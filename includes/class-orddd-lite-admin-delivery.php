@@ -188,6 +188,7 @@ class Orddd_Lite_Admin_Delivery {
 			$previous_order_timeslot      = '';
 			$previous_charges_label       = '';
 			$previous_order_date_check    = '';
+			$delivery_released            = false;
 			if ( ( isset( $_POST['e_deliverydate'] ) && '' !== $_POST['e_deliverydate'] ) ) { // phpcs:ignore
 				$data = Orddd_Lite_Common::get_order_meta( $order_id );
 				if ( strstr(  $_POST['e_deliverydate'], '/' ) ) { //phpcs:disable
@@ -232,7 +233,11 @@ class Orddd_Lite_Admin_Delivery {
 					if ( $previous_order_h_date !== $_POST['h_deliverydate'] || // phpcs:ignore
 						( $previous_order_h_date == $_POST['h_deliverydate'] ) ) { // phpcs:ignore
 						$timestamp = Orddd_Lite_Common::orddd_lite_get_timestamp( $delivery_date, $date_format );
-						Orddd_Lite_Common::orddd_lite_cancel_delivery( $order_id );
+						// Cancelled, refunded and failed orders have already released their slot.
+						if ( ! $order->has_status( array( 'cancelled', 'refunded', 'failed', 'trash' ) ) ) {
+							Orddd_Lite_Common::orddd_lite_cancel_delivery( $order_id );
+							$delivery_released = true;
+						}
 						Orddd_Lite_Common::update_order_meta( $order_id, '_orddd_lite_timestamp', $timestamp, $order );
 					}
 				}
@@ -289,6 +294,11 @@ class Orddd_Lite_Admin_Delivery {
 			// Update the Delivery Charges.
 			Orddd_Lite_Common::update_order_meta( $order_id, '_total_delivery_charges', $orddd_fees, $order );
 			$order->save();
+
+			// Block the date and time slot now saved in the order, as the previous one was released above.
+			if ( $delivery_released ) {
+				Orddd_Lite_Common::orddd_lite_restore_deliveries( $order_id, 'cancelled', $order->get_status() );
+			}
 
 			// Add order notes mentioning the same.
 			if ( is_array( $notes_array ) && count( $notes_array ) > 0 ) {
