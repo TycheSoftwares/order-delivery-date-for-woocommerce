@@ -424,6 +424,17 @@ if ( ! class_exists( 'order_delivery_date_lite' ) ) {
 
 				if ( isset( $_GET['lang'] ) && '' !== $_GET['lang'] && null !== $_GET['lang'] ) {//phpcs:ignore
 					$language_selected = sanitize_text_field( wp_unslash( $_GET['lang'] ) );//phpcs:ignore
+					// Security (SEC-006): the language code is concatenated into the datepicker
+					// i18n <script src>. Never build that path from an unvalidated value; accept
+					// it only when it matches a shipped i18n file, otherwise fall back to the
+					// configured default. This blocks "../" path traversal / arbitrary-path injection.
+					if ( ! preg_match( '/^[A-Za-z-]+$/', $language_selected )
+						|| ! file_exists( plugin_dir_path( __FILE__ ) . "js/i18n/jquery.ui.datepicker-$language_selected.js" ) ) {
+						$language_selected = get_option( 'orddd_lite_language_selected' );
+						if ( '' === $language_selected ) {
+							$language_selected = 'en-GB';
+						}
+					}
 				} else {
 					$language_selected = get_option( 'orddd_lite_language_selected' );
 					if ( defined( 'ICL_LANGUAGE_CODE' ) ) {
@@ -548,6 +559,17 @@ if ( ! class_exists( 'order_delivery_date_lite' ) ) {
 
 				if ( isset( $_GET['lang'] ) && '' !== $_GET['lang'] && null !== $_GET['lang'] ) {//phpcs:ignore
 					$language_selected = sanitize_text_field( wp_unslash( $_GET['lang'] ) );//phpcs:ignore
+					// Security (SEC-006): the language code is concatenated into the datepicker
+					// i18n <script src>. Never build that path from an unvalidated value; accept
+					// it only when it matches a shipped i18n file, otherwise fall back to the
+					// configured default. This blocks "../" path traversal / arbitrary-path injection.
+					if ( ! preg_match( '/^[A-Za-z-]+$/', $language_selected )
+						|| ! file_exists( plugin_dir_path( __FILE__ ) . "js/i18n/jquery.ui.datepicker-$language_selected.js" ) ) {
+						$language_selected = get_option( 'orddd_lite_language_selected' );
+						if ( '' === $language_selected ) {
+							$language_selected = 'en-GB';
+						}
+					}
 				} else {
 					$language_selected = get_option( 'orddd_lite_language_selected' );
 					if ( defined( 'ICL_LANGUAGE_CODE' ) ) {

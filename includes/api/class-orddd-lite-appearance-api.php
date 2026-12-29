@@ -240,9 +240,44 @@ if ( ! class_exists( 'ORDDD_Lite_Appearance_API' ) ) {
 				'orddd_lite_show_partially_booked_dates',
 			);
 
+			// Security (SEC-001): the delivery date format is concatenated into SQL
+			// STR_TO_DATE() expressions when the Order Calendar loads, so only an
+			// explicitly supported format may be stored. Reject anything else.
+			$allowed_date_formats = array(
+				'mm/dd/y',
+				'dd/mm/y',
+				'dd/mm/yy',
+				'y/mm/dd',
+				'mm/dd/y, D',
+				'dd.mm.y',
+				'y.mm.dd',
+				'yy-mm-dd',
+				'dd-mm-y',
+				'dd-mm-yy',
+				'd M, y',
+				'd M, yy',
+				'd MM, y',
+				'd MM, yy',
+				'DD, d MM, yy',
+				'DD d MM yy',
+				'DD d MM',
+				'D, M d, yy',
+				'DD, M d, yy',
+				'DD, MM d, yy',
+				'D, MM d, yy',
+			);
+
 			foreach ( $plain_fields as $field ) {
 				if ( array_key_exists( $field, $body ) ) {
-					update_option( $field, sanitize_text_field( $body[ $field ] ) );
+					$value = sanitize_text_field( $body[ $field ] );
+
+					if ( 'orddd_lite_delivery_date_format' === $field
+						&& ! in_array( $value, $allowed_date_formats, true ) ) {
+						// Ignore unsupported / malicious date-format values.
+						continue;
+					}
+
+					update_option( $field, $value );
 				}
 			}
 

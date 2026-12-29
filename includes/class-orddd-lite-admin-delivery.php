@@ -182,6 +182,10 @@ class Orddd_Lite_Admin_Delivery {
 			$delivery_date = '';
 			$time_slot     = '';
 
+			// Cancelled, refunded, failed & trashed orders have already released their delivery, so their lockout should not change.
+			$update_lockout = ! in_array( $order->get_status(), array( 'cancelled', 'refunded', 'failed', 'trash' ), true );
+			$rebook_lockout = false;
+
 			$previous_order_date          = '';
 			$previous_order_weekday_check = '';
 			$previous_order_h_date        = '';
@@ -232,7 +236,11 @@ class Orddd_Lite_Admin_Delivery {
 					if ( $previous_order_h_date !== $_POST['h_deliverydate'] || // phpcs:ignore
 						( $previous_order_h_date == $_POST['h_deliverydate'] ) ) { // phpcs:ignore
 						$timestamp = Orddd_Lite_Common::orddd_lite_get_timestamp( $delivery_date, $date_format );
-						Orddd_Lite_Common::orddd_lite_cancel_delivery( $order_id );
+						if ( $update_lockout ) {
+							Orddd_Lite_Common::orddd_lite_cancel_delivery( $order_id );
+							$rebook_lockout        = true;
+							$delivery_date_to_book = gmdate( 'j-n-Y', $timestamp );
+						}
 						Orddd_Lite_Common::update_order_meta( $order_id, '_orddd_lite_timestamp', $timestamp, $order );
 					}
 				}
@@ -289,6 +297,15 @@ class Orddd_Lite_Admin_Delivery {
 			// Update the Delivery Charges.
 			Orddd_Lite_Common::update_order_meta( $order_id, '_total_delivery_charges', $orddd_fees, $order );
 			$order->save();
+
+			// The previous delivery was released above, so book the date & time slot which are now saved in the order.
+			if ( $rebook_lockout ) {
+				Orddd_Lite_Process::orddd_lite_update_lockout_days( $delivery_date_to_book );
+				$booked_time_slot = Orddd_Lite_Common::get_order_meta( $order_id, $time_field_label, true );
+				if ( is_string( $booked_time_slot ) ) {
+					Orddd_Lite_Process::orddd_lite_update_lockout_timeslot( $delivery_date_to_book, $booked_time_slot );
+				}
+			}
 
 			// Add order notes mentioning the same.
 			if ( is_array( $notes_array ) && count( $notes_array ) > 0 ) {
