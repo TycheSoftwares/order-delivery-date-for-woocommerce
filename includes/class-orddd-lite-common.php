@@ -383,6 +383,7 @@ class Orddd_Lite_Common {
 	 * Free up the delivery date and time if an order is moved to trashed
 	 *
 	 * @hook wp_trash_post
+	 * @hook woocommerce_before_trash_order
 	 *
 	 * @param int $order_id Order ID.
 	 * @globals string typenow
@@ -392,12 +393,17 @@ class Orddd_Lite_Common {
 		global $typenow;
 
 		if ( self::is_hpos_enabled() ) {
-			$order       = wc_get_order( $order_id );
+			// In compatibility mode wp_trash_post also runs for the synced post. Release the slot only once.
+			if ( 'woocommerce_before_trash_order' !== current_action() ) {
+				return;
+			}
+			$order = wc_get_order( $order_id );
 			if ( ! $order ) {
 				return;
 			}
-			$post_status = $order->get_status();
-			$post_type   = $order->get_type();		
+			// get_status() has no wc- prefix, unlike post_status.
+			$post_status = 'wc-' . $order->get_status();
+			$post_type   = $order->get_type();
 		} else {
 			$post_obj    = get_post( $order_id );
 			if ( ! $post_obj ) {
@@ -420,11 +426,27 @@ class Orddd_Lite_Common {
 
 
 	/**
-	 * Free up the delivery date and time if an order is cancelled, refunded or failed
+	 * Release the delivery date and time when an order is cancelled, refunded or failed.
 	 *
-	 * @hook woocommerce_order_status_cancelled
-	 * @hook woocommerce_order_status_refunded
-	 * @hook woocommerce_order_status_failed
+	 * Skipped when the order was already in one of these statuses (e.g. failed to cancelled), as its
+	 * slot is already released and may have been booked by another order.
+	 *
+	 * @hook woocommerce_order_status_changed
+	 *
+	 * @param int    $order_id Order ID.
+	 * @param string $old_status Previous status of the order.
+	 * @param string $new_status New status of the order.
+	 * @since 5.0.2
+	 */
+	public static function orddd_lite_release_deliveries( $order_id, $old_status, $new_status ) {
+		$released_statuses = array( 'cancelled', 'refunded', 'failed' );
+		if ( in_array( $new_status, $released_statuses, true ) && ! in_array( $old_status, array_merge( $released_statuses, array( 'trash' ) ), true ) ) {
+			self::orddd_lite_cancel_delivery( $order_id );
+		}
+	}
+
+	/**
+	 * Free up the delivery date and time of an order
 	 *
 	 * @param int $order_id Order ID.
 	 * @globals string typenow
@@ -432,7 +454,10 @@ class Orddd_Lite_Common {
 	 */
 	public static function orddd_lite_cancel_delivery( $order_id ) {
 		global $wpdb, $typenow;
-		$order                   = wc_get_order( $order_id );
+		$order = wc_get_order( $order_id );
+		if ( ! $order ) {
+			return;
+		}
 		$post_meta               = $order->get_meta( '_orddd_lite_timestamp', true );
 		$delivery_date_timestamp = '';
 		if ( isset( $post_meta ) && '' !== $post_meta && null !== $post_meta ) {
@@ -442,11 +467,13 @@ class Orddd_Lite_Common {
 		$timeslot            = '';
 		$total_quantities    = 1;
 		$time_field_label    = '' !== get_option( 'orddd_lite_delivery_timeslot_field_label' ) ? get_option( 'orddd_lite_delivery_timeslot_field_label' ) : 'Time Slot';
-		$timeslot_post_meta  = Orddd_Lite_Common::get_order_meta( $order_id, $time_field_label );
+		$timeslot_post_meta  = (string) $order->get_meta( $time_field_label, true );
 		$time_format_to_show = self::orddd_lite_get_time_format();
 
-		if ( isset( $timeslot_post_meta[0] ) && '' !== $timeslot_post_meta[0] && null !== $timeslot_post_meta[0] ) {
-			$timeslot = $timeslot_post_meta[0];
+		// Values which are not a time, such as As Soon As Possible, do not use up a time slot.
+		if ( '' !== $timeslot_post_meta && false !== strtotime( explode( ' - ', $timeslot_post_meta )[0] ) ) {
+			// Compare in the current time format, as the setting may have changed since the order was placed.
+			$timeslot = self::orddd_lite_change_time_slot_format( $timeslot_post_meta, $time_format_to_show );
 		}
 
 		$delivery_date = '';
@@ -463,7 +490,7 @@ class Orddd_Lite_Common {
 		foreach ( $lockout_days_arr as $k => $v ) {
 			$orders = $v->o;
 			if ( $delivery_date === $v->d ) {
-				if ( '1' === $v->o ) {
+				if ( (int) $v->o <= 1 ) {
 					unset( $lockout_days_arr[ $k ] );
 				} else {
 					$orders                 = $v->o - 1;
@@ -475,7 +502,8 @@ class Orddd_Lite_Common {
 			}
 		}
 
-		$lockout_days_jarr = wp_json_encode( $lockout_days_arr );
+		// Reindex so that it is always saved as a JSON list and not as an object.
+		$lockout_days_jarr = wp_json_encode( array_values( $lockout_days_arr ) );
 		update_option( 'orddd_lite_lockout_days', $lockout_days_jarr );
 
 		if ( '' !== $timeslot ) {
@@ -495,8 +523,8 @@ class Orddd_Lite_Common {
 			foreach ( $lockout_time_arr as $k => $v ) {
 				$orders        = $v->o;
 				$time_to_check = self::orddd_lite_change_time_slot_format( $v->t, $time_format_to_show );
-				if ( $timeslot == $v->t && $lockout_date == $v->d ) { //phpcs:ignore
-					if ( $v->o == $total_quantities ) { //phpcs:ignore
+				if ( $timeslot === $time_to_check && $lockout_date === $v->d ) {
+					if ( (int) $v->o <= $total_quantities ) {
 						unset( $lockout_time_arr[ $k ] );
 					} else {
 						$orders                 = $v->o - $total_quantities;
@@ -508,7 +536,7 @@ class Orddd_Lite_Common {
 					}
 				}
 			}
-			$lockout_time_jarr = wp_json_encode( $lockout_time_arr );
+			$lockout_time_jarr = wp_json_encode( array_values( $lockout_time_arr ) );
 			update_option( 'orddd_lite_lockout_time_slot', $lockout_time_jarr );
 		}
 	}
@@ -1223,8 +1251,9 @@ class Orddd_Lite_Common {
 		$time_format_to_show = self::orddd_lite_get_time_format();
 
 		$lockout_time     = get_option( 'orddd_lite_lockout_time_slot' );
-		$lockout_time_arr = json_decode( $lockout_time );
-		if ( is_array( $lockout_time_arr ) && count( $lockout_time_arr ) > 0 ) {
+		// Earlier versions could save this as a JSON object after a cancellation, so always cast to an array.
+		$lockout_time_arr = (array) json_decode( $lockout_time );
+		if ( count( $lockout_time_arr ) > 0 ) {
 			foreach ( $lockout_time_arr as $k => $v ) {
 				// add the timeslot in the array with the set time format.
 				$v->t                   = self::orddd_lite_change_time_slot_format( $v->t, $time_format_to_show );
@@ -1518,6 +1547,10 @@ class Orddd_Lite_Common {
 	 */
 	public static function orddd_lite_restore_deliveries( $order_id, $old_status, $new_status ) {
 		$old_status_arr = array( 'cancelled', 'refunded', 'trashed', 'failed' );
+		if ( self::is_hpos_enabled() ) {
+			// Without HPOS, orddd_lite_untrash_order() blocks the slot again, so adding it there would count the order twice.
+			$old_status_arr[] = 'trash';
+		}
 		if ( in_array( $old_status, $old_status_arr, true ) && ! in_array( $new_status, $old_status_arr, true ) ) {
 			$data = Orddd_Lite_Common::get_order_meta( $order_id );
 
@@ -1542,24 +1575,24 @@ class Orddd_Lite_Common {
 	 * @since 3.11.0
 	 */
 	public static function orddd_lite_untrash_order( $order_id ) {
-		$screen = get_current_screen();
-		if ( ( 'post' === $screen->base || 'post' === $screen->post_type ) ) {
+		if ( self::is_hpos_enabled() ) {
+			// With HPOS, restoring an order runs woocommerce_order_status_changed, which blocks the slot again.
+			return false;
+		}
+		// Not available outside of the admin area, e.g. in REST API requests.
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( $screen && ( 'post' === $screen->base || 'post' === $screen->post_type ) ) {
 			// The current page is a post edit page in the admin area.
 			return false;
 		}
-		if ( self::is_hpos_enabled() ) {
-			$order = wc_get_order( $order_id );
-			if ( ! $order || ! $order instanceof WC_Order ) {
-				return false;
-			}
-			$post_status = $order->get_status();
-			$post_type   = $order->get_type();
-		} else {
-			$post_obj    = get_post( $order_id );
-			$post_status = $post_obj->post_status;
-			$post_type   = $post_obj->post_type;
+		$post_obj = get_post( $order_id );
+		if ( ! $post_obj ) {
+			return false;
 		}
-		$status = array( 'wc-pending', 'wc-cancelled', 'wc-refunded', 'wc-failed' );
+		// The post is still in the trash at this point, so check the status it had before.
+		$post_status = get_post_meta( $order_id, '_wp_trash_meta_status', true );
+		$post_type   = $post_obj->post_type;
+		$status      = array( 'wc-cancelled', 'wc-refunded', 'wc-failed' );
 
 		if ( 'shop_order' === $post_type && ( ! in_array( $post_status, $status, true ) ) ) {
 			// untrash the delivery dates as well.
@@ -2148,4 +2181,3 @@ class Orddd_Lite_Common {
 
 
 }
-
