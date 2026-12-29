@@ -281,6 +281,45 @@ class Orddd_Lite_Common {
 
 
 	/**
+	 * Build the Delivery Date label from the hidden date field (h_deliverydate).
+	 *
+	 * The visible field (e_deliverydate) is only display text and can be edited separately
+	 * in the request, so the saved label is built from the same date as the timestamp & lockout.
+	 *
+	 * @param string $h_deliverydate Selected date in j-n-Y format.
+	 * @param string $fallback Value to return when $h_deliverydate is not a valid j-n-Y date.
+	 * @return string Delivery date in the format & language set in the plugin settings.
+	 * @since 5.0.2
+	 */
+	public static function orddd_lite_get_delivery_date_label( $h_deliverydate, $fallback = '' ) {
+		global $orddd_lite_date_formats;
+
+		if ( ! preg_match( '/^(\d{1,2})-(\d{1,2})-(\d{4})$/', $h_deliverydate, $date_parts ) || ! checkdate( (int) $date_parts[2], (int) $date_parts[1], (int) $date_parts[3] ) ) {
+			return $fallback;
+		}
+
+		$date_format = get_option( 'orddd_lite_delivery_date_format' );
+		if ( ! isset( $orddd_lite_date_formats[ $date_format ] ) ) {
+			$date_format = ORDDD_LITE_DELIVERY_DATE_FORMAT;
+		}
+
+		$timestamp = gmmktime( 0, 1, 0, (int) $date_parts[2], (int) $date_parts[1], (int) $date_parts[3] );
+
+		// The calendar follows the current WPML language when WPML is active.
+		if ( defined( 'ICL_LANGUAGE_CODE' ) && '' !== constant( 'ICL_LANGUAGE_CODE' ) ) {
+			return date_i18n( $orddd_lite_date_formats[ $date_format ], $timestamp );
+		}
+
+		$label    = gmdate( $orddd_lite_date_formats[ $date_format ], $timestamp );
+		$language = get_option( 'orddd_lite_language_selected' );
+		if ( ! empty( $language ) && 'en-GB' !== $language ) {
+			$label = self::delivery_date_lite_language( $label, $timestamp );
+		}
+
+		return $label;
+	}
+
+	/**
 	 * Returns timestamp for the selected Delivery date
 	 *
 	 * @param string $delivery_date Selected Delivery Date.
