@@ -140,6 +140,72 @@ class Orddd_Lite_Common {
 	}
 
 	/**
+	 * Returns the datepicker language to load. The result always has a file in js/i18n.
+	 *
+	 * Uses the requested or current (WPML/Polylang) language when a translation
+	 * exists for it, else the language set in the plugin, else en-GB.
+	 *
+	 * @return string Language code, as used in the i18n file name.
+	 */
+	public static function orddd_lite_get_datepicker_language() {
+		$current = '';
+		if ( ! empty( $_GET['lang'] ) ) { //phpcs:ignore
+			$current = sanitize_text_field( wp_unslash( $_GET['lang'] ) ); //phpcs:ignore
+		} elseif ( defined( 'ICL_LANGUAGE_CODE' ) ) {
+			$current = (string) constant( 'ICL_LANGUAGE_CODE' );
+		}
+
+		// Lowercase code => file code, for every translation shipped with the plugin.
+		$available = array();
+		foreach ( (array) glob( dirname( __DIR__ ) . '/js/i18n/jquery.ui.datepicker-*.js' ) as $file ) {
+			$code                              = substr( basename( $file, '.js' ), strlen( 'jquery.ui.datepicker-' ) );
+			$available[ strtolower( $code ) ] = $code;
+		}
+
+		$configured = (string) get_option( 'orddd_lite_language_selected' );
+		$current    = strtolower( str_replace( '_', '-', $current ) );
+		$candidates = array();
+
+		// "all" is Polylang/WPML's "Show all languages", not a language.
+		if ( '' !== $current && 'all' !== $current ) {
+			$base    = strtok( $current, '-' );
+			$aliases = array(
+				'en'      => 'en-gb',
+				'cy'      => 'cy-gb',
+				'nb'      => 'no',
+				'nn'      => 'no',
+				'pt-pt'   => 'pt',
+				'zh'      => 'zh-cn',
+				'zh-hans' => 'zh-cn',
+				'zh-hant' => 'zh-tw',
+			);
+
+			$candidates[] = $current;
+			// Keep the configured regional variant, e.g. en-AU for "en".
+			if ( strtolower( strtok( $configured, '-' ) ) === $current ) {
+				$candidates[] = $configured;
+			}
+			if ( isset( $aliases[ $current ] ) ) {
+				$candidates[] = $aliases[ $current ];
+			}
+			$candidates[] = $base;
+			if ( isset( $aliases[ $base ] ) ) {
+				$candidates[] = $aliases[ $base ];
+			}
+		}
+		$candidates[] = $configured;
+
+		foreach ( $candidates as $candidate ) {
+			$key = strtolower( $candidate );
+			if ( isset( $available[ $key ] ) ) {
+				return $available[ $key ];
+			}
+		}
+
+		return 'en-GB';
+	}
+
+	/**
 	 * Return the date with the selected langauge in Appearance tab
 	 *
 	 * @param string $delivery_date_formatted Default Delivery Date.
@@ -2148,4 +2214,3 @@ class Orddd_Lite_Common {
 
 
 }
-
